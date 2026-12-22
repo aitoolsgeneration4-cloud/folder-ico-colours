@@ -1,0 +1,6 @@
+{
+  "name": "FolderIco Colours",
+  "description": "Customize folder colors, covers, stickers, and priority icons, preview them in a desktop Explorer grid, and export real Windows .ico and .zip icon bundles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
