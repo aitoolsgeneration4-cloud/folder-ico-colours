@@ -219,10 +219,10 @@ function Reset-FolderIconNative {
     Start-Process "ie4uinit.exe" -ArgumentList "-show" -WindowStyle Hidden -ErrorAction SilentlyContinue
 }
 
-# Build Windows 11-style GUI Form
+# Build Windows 11-style GUI Form with built-in "This PC" Drives & Folders TreeView
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "FolderIco Colours — Windows Companion"
-$form.Size = New-Object System.Drawing.Size(560, 470)
+$form.Text = "FolderIco Colours — Windows Companion (This PC)"
+$form.Size = New-Object System.Drawing.Size(860, 540)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedSingle"
 $form.MaximizeBox = $false
@@ -230,40 +230,64 @@ $form.BackColor = [System.Drawing.Color]::FromArgb(245, 247, 250)
 $form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 
 $titleLabel = New-Object System.Windows.Forms.Label
-$titleLabel.Text = "FolderIco Colours"
+$titleLabel.Text = "FolderIco Colours — This PC"
 $titleLabel.Font = New-Object System.Drawing.Font("Segoe UI", 16, [System.Drawing.FontStyle]::Bold)
-$titleLabel.Location = New-Object System.Drawing.Point(24, 18)
+$titleLabel.Location = New-Object System.Drawing.Point(22, 14)
 $titleLabel.AutoSize = $true
 $form.Controls.Add($titleLabel)
 
 $subLabel = New-Object System.Windows.Forms.Label
-$subLabel.Text = "Apply real Windows File Explorer folder icons locally"
+$subLabel.Text = "Browse your local disks & folders directly and apply real Windows Explorer icons"
 $subLabel.ForeColor = [System.Drawing.Color]::FromArgb(100, 116, 139)
-$subLabel.Location = New-Object System.Drawing.Point(26, 50)
+$subLabel.Location = New-Object System.Drawing.Point(24, 46)
 $subLabel.AutoSize = $true
 $form.Controls.Add($subLabel)
 
-# Folder Selection Row
+# Left panel: Real "This PC" Drives & Folders TreeView
+$treeLabel = New-Object System.Windows.Forms.Label
+$treeLabel.Text = "This PC (Local Disks & Folders)"
+$treeLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
+$treeLabel.Location = New-Object System.Drawing.Point(22, 78)
+$treeLabel.AutoSize = $true
+$form.Controls.Add($treeLabel)
+
+$tree = New-Object System.Windows.Forms.TreeView
+$tree.Location = New-Object System.Drawing.Point(22, 100)
+$tree.Size = New-Object System.Drawing.Size(288, 344)
+$tree.BackColor = [System.Drawing.Color]::White
+$tree.BorderStyle = "FixedSingle"
+$tree.HideSelection = $false
+$form.Controls.Add($tree)
+
+$btnRefreshDrives = New-Object System.Windows.Forms.Button
+$btnRefreshDrives.Text = "Refresh Drives"
+$btnRefreshDrives.Location = New-Object System.Drawing.Point(22, 452)
+$btnRefreshDrives.Size = New-Object System.Drawing.Size(288, 32)
+$btnRefreshDrives.BackColor = [System.Drawing.Color]::White
+$btnRefreshDrives.FlatStyle = "Flat"
+$form.Controls.Add($btnRefreshDrives)
+
+# Folder Selection Row (right side)
 $folderBox = New-Object System.Windows.Forms.TextBox
-$folderBox.Location = New-Object System.Drawing.Point(26, 86)
+$folderBox.Location = New-Object System.Drawing.Point(328, 100)
 $folderBox.Size = New-Object System.Drawing.Size(372, 28)
 $folderBox.ReadOnly = $true
 $folderBox.BackColor = [System.Drawing.Color]::White
-$folderBox.Text = "Select a folder on your PC..."
+$folderBox.Text = "Click a folder in This PC or Browse..."
 $form.Controls.Add($folderBox)
 
 $btnBrowse = New-Object System.Windows.Forms.Button
-$btnBrowse.Text = "Select Folder"
-$btnBrowse.Location = New-Object System.Drawing.Point(408, 84)
-$btnBrowse.Size = New-Object System.Drawing.Size(118, 30)
+$btnBrowse.Text = "Browse..."
+$btnBrowse.Location = New-Object System.Drawing.Point(710, 98)
+$btnBrowse.Size = New-Object System.Drawing.Size(112, 30)
 $btnBrowse.BackColor = [System.Drawing.Color]::White
 $btnBrowse.FlatStyle = "Flat"
 $form.Controls.Add($btnBrowse)
 
 # Preview PictureBox
 $previewBox = New-Object System.Windows.Forms.PictureBox
-$previewBox.Location = New-Object System.Drawing.Point(26, 134)
-$previewBox.Size = New-Object System.Drawing.Size(160, 160)
+$previewBox.Location = New-Object System.Drawing.Point(328, 148)
+$previewBox.Size = New-Object System.Drawing.Size(156, 156)
 $previewBox.SizeMode = "Zoom"
 $previewBox.BackColor = [System.Drawing.Color]::White
 $previewBox.BorderStyle = "FixedSingle"
@@ -288,6 +312,64 @@ $state = @{
     CustomFile = ""
 }
 
+function Load-ThisPcDrives {
+    $tree.BeginUpdate()
+    $tree.Nodes.Clear()
+    $rootNode = New-Object System.Windows.Forms.TreeNode("This PC")
+    $rootNode.Tag = ""
+    foreach ($drv in [System.IO.DriveInfo]::GetDrives()) {
+        try {
+            if (-not $drv.IsReady) { continue }
+            $label = if ($drv.VolumeLabel) { "$($drv.VolumeLabel) ($($drv.Name.TrimEnd('\\')))" } else { "Local Disk ($($drv.Name.TrimEnd('\\')))" }
+            $node = New-Object System.Windows.Forms.TreeNode($label)
+            $node.Tag = $drv.RootDirectory.FullName
+            $node.Nodes.Add("Loading...") | Out-Null
+            $rootNode.Nodes.Add($node) | Out-Null
+        } catch {}
+    }
+    $tree.Nodes.Add($rootNode) | Out-Null
+    $rootNode.Expand()
+    $tree.EndUpdate()
+}
+
+$tree.Add_BeforeExpand({
+    param($s, $e)
+    $node = $e.Node
+    if (-not $node.Tag) { return }
+    if ($node.Nodes.Count -eq 1 -and $node.Nodes[0].Text -eq "Loading...") {
+        $node.Nodes.Clear()
+        try {
+            $dirs = Get-ChildItem -LiteralPath $node.Tag -Directory -Force -ErrorAction SilentlyContinue | Sort-Object Name
+            foreach ($d in $dirs) {
+                if ($d.Name -eq '$RECYCLE.BIN' -or $d.Name -eq 'System Volume Information') { continue }
+                $sub = New-Object System.Windows.Forms.TreeNode($d.Name)
+                $sub.Tag = $d.FullName
+                $sub.Nodes.Add("Loading...") | Out-Null
+                $node.Nodes.Add($sub) | Out-Null
+            }
+        } catch {
+            # Access denied on system folder
+        }
+    }
+})
+
+$tree.Add_AfterSelect({
+    param($s, $e)
+    $path = $e.Node.Tag
+    if ($path -and (Test-Path -LiteralPath $path -PathType Container)) {
+        $state.Folder = $path
+        $folderBox.Text = $path
+        $statusLabel.Text = "Selected: $path"
+        $statusLabel.ForeColor = [System.Drawing.Color]::FromArgb(30, 64, 175)
+    }
+})
+
+$btnRefreshDrives.Add_Click({
+    Load-ThisPcDrives
+    $statusLabel.Text = "Local disks refreshed."
+    $statusLabel.ForeColor = [System.Drawing.Color]::FromArgb(71, 85, 105)
+})
+
 function Update-Preview {
     if ($previewBox.Image) { $previewBox.Image.Dispose() }
     if ($state.CustomFile -and (Test-Path -LiteralPath $state.CustomFile)) {
@@ -300,14 +382,14 @@ function Update-Preview {
             $previewBox.Image = [System.Drawing.Image]::FromFile($state.CustomFile)
         }
     } else {
-        $previewBox.Image = New-FolderBitmap -baseColor $state.Color -size 160
+        $previewBox.Image = New-FolderBitmap -baseColor $state.Color -size 156
     }
 }
 
 $colLabel = New-Object System.Windows.Forms.Label
 $colLabel.Text = "Folder Colour"
 $colLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
-$colLabel.Location = New-Object System.Drawing.Point(208, 134)
+$colLabel.Location = New-Object System.Drawing.Point(504, 148)
 $colLabel.AutoSize = $true
 $form.Controls.Add($colLabel)
 
@@ -318,8 +400,8 @@ foreach ($item in $palette) {
     $btn = New-Object System.Windows.Forms.Button
     $btn.Text = $item.Name
     $btn.Tag = $item.Hex
-    $btn.Size = New-Object System.Drawing.Size(98, 34)
-    $btn.Location = New-Object System.Drawing.Point((208 + $col * 106), (160 + $row * 42))
+    $btn.Size = New-Object System.Drawing.Size(100, 36)
+    $btn.Location = New-Object System.Drawing.Point((504 + $col * 108), (176 + $row * 44))
     $btn.BackColor = [System.Drawing.ColorTranslator]::FromHtml($item.Hex)
     $lum = ($btn.BackColor.R * 0.299 + $btn.BackColor.G * 0.587 + $btn.BackColor.B * 0.114)
     $btn.ForeColor = if ($lum -gt 160) { [System.Drawing.Color]::FromArgb(15, 23, 42) } else { [System.Drawing.Color]::White }
@@ -335,8 +417,8 @@ foreach ($item in $palette) {
 
 $btnCustomColor = New-Object System.Windows.Forms.Button
 $btnCustomColor.Text = "Custom Colour..."
-$btnCustomColor.Location = New-Object System.Drawing.Point(208, 290)
-$btnCustomColor.Size = New-Object System.Drawing.Size(152, 32)
+$btnCustomColor.Location = New-Object System.Drawing.Point(328, 326)
+$btnCustomColor.Size = New-Object System.Drawing.Size(240, 34)
 $btnCustomColor.FlatStyle = "Flat"
 $btnCustomColor.BackColor = [System.Drawing.Color]::White
 $btnCustomColor.Add_Click({
@@ -352,8 +434,8 @@ $form.Controls.Add($btnCustomColor)
 
 $btnCustomFile = New-Object System.Windows.Forms.Button
 $btnCustomFile.Text = "Pick ICO / PNG..."
-$btnCustomFile.Location = New-Object System.Drawing.Point(370, 290)
-$btnCustomFile.Size = New-Object System.Drawing.Size(156, 32)
+$btnCustomFile.Location = New-Object System.Drawing.Point(582, 326)
+$btnCustomFile.Size = New-Object System.Drawing.Size(240, 34)
 $btnCustomFile.FlatStyle = "Flat"
 $btnCustomFile.BackColor = [System.Drawing.Color]::White
 $btnCustomFile.Add_Click({
@@ -367,16 +449,16 @@ $btnCustomFile.Add_Click({
 $form.Controls.Add($btnCustomFile)
 
 $statusLabel = New-Object System.Windows.Forms.Label
-$statusLabel.Text = "Ready. Choose a folder and colour."
-$statusLabel.Location = New-Object System.Drawing.Point(26, 342)
-$statusLabel.Size = New-Object System.Drawing.Size(500, 26)
+$statusLabel.Text = "Ready. Expand any local disk in This PC and pick a folder."
+$statusLabel.Location = New-Object System.Drawing.Point(328, 382)
+$statusLabel.Size = New-Object System.Drawing.Size(494, 42)
 $statusLabel.ForeColor = [System.Drawing.Color]::FromArgb(71, 85, 105)
 $form.Controls.Add($statusLabel)
 
 $btnApply = New-Object System.Windows.Forms.Button
 $btnApply.Text = "Apply Icon"
-$btnApply.Location = New-Object System.Drawing.Point(26, 376)
-$btnApply.Size = New-Object System.Drawing.Size(306, 40)
+$btnApply.Location = New-Object System.Drawing.Point(328, 440)
+$btnApply.Size = New-Object System.Drawing.Size(306, 44)
 $btnApply.BackColor = [System.Drawing.Color]::FromArgb(37, 99, 235)
 $btnApply.ForeColor = [System.Drawing.Color]::White
 $btnApply.Font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
@@ -385,8 +467,8 @@ $form.Controls.Add($btnApply)
 
 $btnReset = New-Object System.Windows.Forms.Button
 $btnReset.Text = "Reset Original Icon"
-$btnReset.Location = New-Object System.Drawing.Point(344, 376)
-$btnReset.Size = New-Object System.Drawing.Size(182, 40)
+$btnReset.Location = New-Object System.Drawing.Point(646, 440)
+$btnReset.Size = New-Object System.Drawing.Size(176, 44)
 $btnReset.BackColor = [System.Drawing.Color]::White
 $btnReset.FlatStyle = "Flat"
 $form.Controls.Add($btnReset)
@@ -404,7 +486,7 @@ $btnBrowse.Add_Click({
 
 $btnApply.Add_Click({
     if (-not $state.Folder) {
-        $statusLabel.Text = "Please select a folder first."
+        $statusLabel.Text = "Please select a folder from This PC first."
         $statusLabel.ForeColor = [System.Drawing.Color]::FromArgb(185, 28, 28)
         return
     }
@@ -420,7 +502,7 @@ $btnApply.Add_Click({
 
 $btnReset.Add_Click({
     if (-not $state.Folder) {
-        $statusLabel.Text = "Please select a folder first."
+        $statusLabel.Text = "Please select a folder from This PC first."
         $statusLabel.ForeColor = [System.Drawing.Color]::FromArgb(185, 28, 28)
         return
     }
@@ -434,6 +516,7 @@ $btnReset.Add_Click({
     }
 })
 
+Load-ThisPcDrives
 Update-Preview
 [void]$form.ShowDialog()
 `;

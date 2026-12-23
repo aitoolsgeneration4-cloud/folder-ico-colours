@@ -23,6 +23,7 @@ function BrandFolderMark() {
 }
 
 const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
+  { id: 'thispc', label: 'This PC' },
   { id: 'changer', label: 'Changer' },
   { id: 'studio', label: 'Studio' },
   { id: 'explorer', label: 'Explorer' },
@@ -36,7 +37,7 @@ export function TopBar({ activeView, onSelectView, onQuickExportIco }: TopBarPro
       {/* Zone 1: Brand wordmark */}
       <button
         type="button"
-        onClick={() => onSelectView('changer')}
+        onClick={() => onSelectView('thispc')}
         className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563EB] rounded-md cursor-pointer"
       >
         <BrandFolderMark />

@@ -11,6 +11,7 @@ import { LibraryView } from './components/LibraryView';
 import { StudioView } from './components/StudioView';
 import { ToastStack } from './components/Toast';
 import { MobileNavBar, TopBar } from './components/TopBar';
+import { ThisPcView } from './components/ThisPcView';
 import { WindowsChangerView } from './components/WindowsChangerView';
 import {
   DEFAULT_YELLOW_HEX,
@@ -92,7 +93,7 @@ function cloneDesign(d: FolderDesign): FolderDesign {
 
 export default function App() {
   const [initial] = useState<PersistedState>(() => loadInitialState());
-  const [activeView, setActiveView] = useState<AppView>('changer');
+  const [activeView, setActiveView] = useState<AppView>('thispc');
   const [activeTab, setActiveTab] = useState<StudioTab>('color');
 
   const [folders, setFolders] = useState<VirtualFolder[]>(initial.folders);
@@ -547,6 +548,17 @@ export default function App() {
       <MobileNavBar activeView={activeView} onSelectView={setActiveView} />
 
       <main className="flex-1">
+        {activeView === 'thispc' && (
+          <ThisPcView
+            studioDesign={design}
+            onRecordChange={(entry) =>
+              setRecentChanges((prev) => [entry, ...prev].slice(0, 20))
+            }
+            onOpenStudio={() => setActiveView('studio')}
+            onNotify={pushToast}
+          />
+        )}
+
         {activeView === 'changer' && (
           <WindowsChangerView
             studioDesign={design}

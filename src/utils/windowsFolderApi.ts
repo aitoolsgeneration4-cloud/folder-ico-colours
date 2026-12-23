@@ -1,25 +1,36 @@
 import { FolderDesign } from '../types/folder';
 import { renderDesignToIcoBlob, renderDesignToPngBlob } from './iconExporter';
 
+export interface FSAFileHandleLike {
+  name: string;
+  kind: 'file';
+  createWritable: () => Promise<{
+    write: (data: Blob | Uint8Array | string) => Promise<void>;
+    close: () => Promise<void>;
+  }>;
+  getFile?: () => Promise<File>;
+}
+
 export interface FSADirectoryHandleLike {
   name: string;
   kind: 'directory';
   queryPermission?: (desc?: { mode?: 'read' | 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
   requestPermission?: (desc?: { mode?: 'read' | 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
-  getFileHandle: (name: string, options?: { create?: boolean }) => Promise<{
-    createWritable: () => Promise<{
-      write: (data: Blob | Uint8Array | string) => Promise<void>;
-      close: () => Promise<void>;
-    }>;
-  }>;
+  entries?: () => AsyncIterable<[string, FSADirectoryHandleLike | FSAFileHandleLike]>;
+  values?: () => AsyncIterable<FSADirectoryHandleLike | FSAFileHandleLike>;
+  getDirectoryHandle?: (name: string, options?: { create?: boolean }) => Promise<FSADirectoryHandleLike>;
+  getFileHandle: (name: string, options?: { create?: boolean }) => Promise<FSAFileHandleLike>;
   removeEntry: (name: string) => Promise<void>;
 }
+
+export type FSAStartIn = 'desktop' | 'documents' | 'downloads' | 'music' | 'pictures' | 'videos';
 
 declare global {
   interface Window {
     showDirectoryPicker?: (options?: {
       id?: string;
       mode?: 'read' | 'readwrite';
+      startIn?: FSAStartIn | FSADirectoryHandleLike;
     }) => Promise<FSADirectoryHandleLike>;
   }
 }
@@ -47,12 +58,17 @@ export const ICON_FILENAME = '.folderico.ico';
 export const DESKTOP_INI_FILENAME = 'desktop.ini';
 export const APPLY_BAT_FILENAME = 'Apply-Icon.bat';
 export const RESTORE_BAT_FILENAME = 'Restore-Default.bat';
+export const BATCH_APPLY_BAT_FILENAME = 'Apply-All-Folder-Icons.bat';
 
 export function isFileSystemAccessSupported(): boolean {
   return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
 }
 
-export async function pickWindowsFolder(): Promise<
+export async function pickWindowsFolder(options?: {
+  id?: string;
+  startIn?: FSAStartIn;
+  mode?: 'read' | 'readwrite';
+}): Promise<
   | { status: 'selected'; handle: FSADirectoryHandleLike; permission: 'granted' | 'prompt' | 'denied' }
   | { status: 'cancelled' }
   | { status: 'unsupported' }
@@ -62,10 +78,18 @@ export async function pickWindowsFolder(): Promise<
     return { status: 'unsupported' };
   }
   try {
-    const handle = await window.showDirectoryPicker({
-      id: 'folderico-colours-target',
-      mode: 'readwrite',
-    });
+    const pickerOpts: {
+      id?: string;
+      mode?: 'read' | 'readwrite';
+      startIn?: FSAStartIn;
+    } = {
+      id: options?.id || 'folderico-colours-target',
+      mode: options?.mode || 'readwrite',
+    };
+    if (options?.startIn) {
+      pickerOpts.startIn = options.startIn;
+    }
+    const handle = await window.showDirectoryPicker(pickerOpts);
     let permission: 'granted' | 'prompt' | 'denied' = 'granted';
     if (handle.queryPermission) {
       permission = await handle.queryPermission({ mode: 'readwrite' });
@@ -353,4 +377,181 @@ export function triggerFileDownload(blob: Blob, filename: string) {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export interface RealFolderEntry {
+  name: string;
+  handle: FSADirectoryHandleLike;
+  hasCustomIconFile: boolean;
+  hasDesktopIni: boolean;
+  subItemCount: number | null;
+}
+
+export async function ensureReadPermission(
+  handle: FSADirectoryHandleLike
+): Promise<boolean> {
+  try {
+    if (handle.queryPermission) {
+      const current = await handle.queryPermission({ mode: 'read' });
+      if (current === 'granted') return true;
+    }
+    if (handle.requestPermission) {
+      const next = await handle.requestPermission({ mode: 'read' });
+      return next === 'granted';
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function queryHandlePermissionState(
+  handle: FSADirectoryHandleLike
+): Promise<'granted' | 'prompt' | 'denied'> {
+  try {
+    if (handle.queryPermission) {
+      return await handle.queryPermission({ mode: 'readwrite' });
+    }
+    return 'granted';
+  } catch {
+    return 'prompt';
+  }
+}
+
+export async function listSubdirectories(
+  dirHandle: FSADirectoryHandleLike
+): Promise<
+  | { ok: true; folders: RealFolderEntry[]; fileCount: number }
+  | { ok: false; message: string }
+> {
+  try {
+    const folders: RealFolderEntry[] = [];
+    let fileCount = 0;
+
+    const iterator = dirHandle.entries
+      ? async function* () {
+          for await (const pair of dirHandle.entries!()) {
+            yield pair;
+          }
+        }
+      : dirHandle.values
+        ? async function* () {
+            for await (const val of dirHandle.values!()) {
+              yield [val.name, val] as [string, FSADirectoryHandleLike | FSAFileHandleLike];
+            }
+          }
+        : null;
+
+    if (!iterator) {
+      return { ok: false, message: 'This browser does not support enumerating folder contents.' };
+    }
+
+    for await (const [name, entry] of iterator()) {
+      if (entry.kind === 'file') {
+        fileCount += 1;
+        continue;
+      }
+      if (entry.kind === 'directory') {
+        // Skip hidden Windows system folders that cannot be styled safely
+        if (name === '$RECYCLE.BIN' || name === 'System Volume Information') {
+          continue;
+        }
+        const subHandle = entry as FSADirectoryHandleLike;
+        let hasCustomIconFile = false;
+        let hasDesktopIni = false;
+
+        try {
+          await subHandle.getFileHandle(ICON_FILENAME, { create: false });
+          hasCustomIconFile = true;
+        } catch {
+          // Not customized with FolderIco
+        }
+
+        try {
+          await subHandle.getFileHandle(DESKTOP_INI_FILENAME, { create: false });
+          hasDesktopIni = true;
+        } catch {
+          // No desktop.ini
+        }
+
+        folders.push({
+          name,
+          handle: subHandle,
+          hasCustomIconFile,
+          hasDesktopIni,
+          subItemCount: null,
+        });
+      }
+    }
+
+    folders.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    return { ok: true, folders, fileCount };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : 'Unable to read folders inside this location.';
+    return { ok: false, message: msg };
+  }
+}
+
+export function buildBatchApplyBatContent(relativeFolderPaths: string[]): string {
+  const lines = [
+    '@echo off',
+    'title FolderIco Colours - Activate All Folder Icons',
+    'cd /d "%~dp0"',
+    'echo Activating custom icons in selected subfolders...',
+    'echo.',
+  ];
+
+  for (const rel of relativeFolderPaths) {
+    const winRel = rel.replace(/\//g, '\\').replace(/"/g, '');
+    if (!winRel || winRel === '.') {
+      lines.push('if exist "desktop.ini" (');
+      lines.push(`  attrib -h -s "desktop.ini" >nul 2>&1`);
+      lines.push(`  attrib -h "${ICON_FILENAME}" >nul 2>&1`);
+      lines.push(`  attrib +h +s "desktop.ini"`);
+      lines.push(`  attrib +h "${ICON_FILENAME}"`);
+      lines.push('  attrib +r "."');
+      lines.push('  echo   [OK] Root folder');
+      lines.push(')');
+    } else {
+      lines.push(`if exist "${winRel}\\desktop.ini" (`);
+      lines.push(`  attrib -h -s "${winRel}\\desktop.ini" >nul 2>&1`);
+      lines.push(`  attrib -h "${winRel}\\${ICON_FILENAME}" >nul 2>&1`);
+      lines.push(`  attrib +h +s "${winRel}\\desktop.ini"`);
+      lines.push(`  attrib +h "${winRel}\\${ICON_FILENAME}"`);
+      lines.push(`  attrib +r "${winRel}"`);
+      lines.push(`  echo   [OK] ${winRel}`);
+      lines.push(')');
+    }
+  }
+
+  lines.push('echo.');
+  lines.push('ie4uinit.exe -show >nul 2>&1');
+  lines.push('echo Done! Press F5 in Windows File Explorer to refresh icons.');
+  lines.push('echo.');
+  lines.push('pause');
+  return lines.join('\r\n');
+}
+
+export async function writeBatchApplyScriptToFolder(
+  dirHandle: FSADirectoryHandleLike,
+  relativeFolderPaths: string[]
+): Promise<{ ok: true; filename: string } | { ok: false; message: string }> {
+  const granted = await ensureReadWritePermission(dirHandle);
+  if (!granted) {
+    return { ok: false, message: 'Write permission was not granted for this location.' };
+  }
+  try {
+    await writeFileToHandle(
+      dirHandle,
+      BATCH_APPLY_BAT_FILENAME,
+      buildBatchApplyBatContent(relativeFolderPaths)
+    );
+    return { ok: true, filename: BATCH_APPLY_BAT_FILENAME };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Could not save batch script here.',
+    };
+  }
 }
