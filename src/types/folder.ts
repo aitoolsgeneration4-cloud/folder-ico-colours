@@ -1,7 +1,7 @@
 export type FolderStyle = 'win11' | 'win10' | 'macos';
 export type FolderFinish = 'gloss' | 'matte' | 'flat';
 export type StudioTab = 'color' | 'icon' | 'cover' | 'sticker';
-export type AppView = 'studio' | 'explorer' | 'library' | 'guide';
+export type AppView = 'changer' | 'studio' | 'explorer' | 'library' | 'guide';
 
 export interface FolderColorConfig {
   hex: string;

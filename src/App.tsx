@@ -11,6 +11,7 @@ import { LibraryView } from './components/LibraryView';
 import { StudioView } from './components/StudioView';
 import { ToastStack } from './components/Toast';
 import { MobileNavBar, TopBar } from './components/TopBar';
+import { WindowsChangerView } from './components/WindowsChangerView';
 import {
   DEFAULT_YELLOW_HEX,
   INITIAL_FOLDERS,
@@ -31,6 +32,7 @@ import {
   downloadPng,
   downloadWindowsBundleZip,
 } from './utils/iconExporter';
+import { RecentFolderChange } from './utils/windowsFolderApi';
 
 const STORAGE_KEY = 'folderico_colours_state_v1';
 
@@ -42,6 +44,7 @@ interface PersistedState {
   favoriteEmojis: string[];
   recentIconIds: string[];
   favoriteIconIds: string[];
+  recentChanges: RecentFolderChange[];
   darkMode: boolean;
 }
 
@@ -58,6 +61,7 @@ function loadInitialState(): PersistedState {
         favoriteEmojis: Array.isArray(parsed.favoriteEmojis) ? parsed.favoriteEmojis : ['😍', '🤩', '🔥'],
         recentIconIds: Array.isArray(parsed.recentIconIds) ? parsed.recentIconIds : ['check', 'download', 'gamepad'],
         favoriteIconIds: Array.isArray(parsed.favoriteIconIds) ? parsed.favoriteIconIds : ['check', 'star-3'],
+        recentChanges: Array.isArray(parsed.recentChanges) ? parsed.recentChanges : [],
         darkMode: Boolean(parsed.darkMode),
       };
     }
@@ -72,6 +76,7 @@ function loadInitialState(): PersistedState {
     favoriteEmojis: ['😍', '🤩', '🔥'],
     recentIconIds: ['check', 'download', 'gamepad'],
     favoriteIconIds: ['check', 'star-3'],
+    recentChanges: [],
     darkMode: false,
   };
 }
@@ -87,7 +92,7 @@ function cloneDesign(d: FolderDesign): FolderDesign {
 
 export default function App() {
   const [initial] = useState<PersistedState>(() => loadInitialState());
-  const [activeView, setActiveView] = useState<AppView>('studio');
+  const [activeView, setActiveView] = useState<AppView>('changer');
   const [activeTab, setActiveTab] = useState<StudioTab>('color');
 
   const [folders, setFolders] = useState<VirtualFolder[]>(initial.folders);
@@ -97,6 +102,7 @@ export default function App() {
   const [favoriteEmojis, setFavoriteEmojis] = useState<string[]>(initial.favoriteEmojis);
   const [recentIconIds, setRecentIconIds] = useState<string[]>(initial.recentIconIds);
   const [favoriteIconIds, setFavoriteIconIds] = useState<string[]>(initial.favoriteIconIds);
+  const [recentChanges, setRecentChanges] = useState<RecentFolderChange[]>(initial.recentChanges);
   const [darkMode, setDarkMode] = useState<boolean>(initial.darkMode);
 
   const defaultSelected = initial.folders.find((f) => f.id === 'f-work') || initial.folders[0];
@@ -150,6 +156,7 @@ export default function App() {
         favoriteEmojis,
         recentIconIds,
         favoriteIconIds,
+        recentChanges,
         darkMode,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -164,6 +171,7 @@ export default function App() {
     favoriteEmojis,
     recentIconIds,
     favoriteIconIds,
+    recentChanges,
     darkMode,
   ]);
 
@@ -539,6 +547,22 @@ export default function App() {
       <MobileNavBar activeView={activeView} onSelectView={setActiveView} />
 
       <main className="flex-1">
+        {activeView === 'changer' && (
+          <WindowsChangerView
+            studioDesign={design}
+            recentChanges={recentChanges}
+            onRecordChange={(entry) =>
+              setRecentChanges((prev) => [entry, ...prev].slice(0, 20))
+            }
+            onClearHistory={() => {
+              setRecentChanges([]);
+              pushToast('History cleared', undefined, 'info');
+            }}
+            onOpenStudio={() => setActiveView('studio')}
+            onNotify={pushToast}
+          />
+        )}
+
         {activeView === 'studio' && (
           <StudioView
             design={design}

@@ -23,6 +23,7 @@ function BrandFolderMark() {
 }
 
 const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
+  { id: 'changer', label: 'Changer' },
   { id: 'studio', label: 'Studio' },
   { id: 'explorer', label: 'Explorer' },
   { id: 'library', label: 'Library' },
@@ -35,7 +36,7 @@ export function TopBar({ activeView, onSelectView, onQuickExportIco }: TopBarPro
       {/* Zone 1: Brand wordmark */}
       <button
         type="button"
-        onClick={() => onSelectView('studio')}
+        onClick={() => onSelectView('changer')}
         className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563EB] rounded-md cursor-pointer"
       >
         <BrandFolderMark />
@@ -93,7 +94,7 @@ export function MobileNavBar({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-1.5 flex items-center justify-between gap-2"
+      className="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 flex items-center justify-between gap-1 overflow-x-auto"
     >
       {NAV_ITEMS.map((item) => {
         const isActive = activeView === item.id;
@@ -102,7 +103,7 @@ export function MobileNavBar({
             key={item.id}
             type="button"
             onClick={() => onSelectView(item.id)}
-            className={`flex-1 py-2 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+            className={`flex-1 py-2 px-2 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
               isActive
                 ? 'bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400 font-semibold'
                 : 'text-slate-600 dark:text-slate-300'
