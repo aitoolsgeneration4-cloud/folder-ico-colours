@@ -195,7 +195,7 @@ export function WindowsChangerView({
       tone: ok ? 'success' : 'warning',
       title: ok ? 'Read/write permission granted' : 'Permission denied',
       detail: ok
-        ? `Ready to write ${ICON_FILENAME} and ${DESKTOP_INI_FILENAME} into "${folderHandle.name}".`
+        ? `Ready to write ${ICON_FILENAME} and ${APPLY_BAT_FILENAME} into "${folderHandle.name}".`
         : 'Allow editing access in your browser prompt to write files into this folder.',
     });
   };
@@ -251,7 +251,7 @@ export function WindowsChangerView({
         setFeedback({
           tone: 'warning',
           title: 'Icon files written — one Windows step left to activate',
-          detail: `Because web browsers cannot change NTFS system/read-only folder flags, Windows Explorer will NOT show the new icon until you open "${folderHandle.name}" and double-click "${APPLY_BAT_FILENAME}" (or apply it via the Windows Companion App).`,
+          detail: `Saved ${ICON_FILENAME} and ${APPLY_BAT_FILENAME} into "${folderHandle.name}". Open the folder and double-click "${APPLY_BAT_FILENAME}" so Windows creates desktop.ini, hides both files, and activates your folder icon.`,
           files: res.writtenFiles,
         });
         onNotify(
@@ -377,7 +377,7 @@ export function WindowsChangerView({
   };
 
   const handleCopyCommand = async () => {
-    const cmd = `attrib +h "${ICON_FILENAME}" && attrib +h +s "${DESKTOP_INI_FILENAME}" && attrib +r . && ie4uinit.exe -show`;
+    const cmd = `(echo [.ShellClassInfo]&echo IconResource=${ICON_FILENAME},0&echo [ViewState]&echo Mode=&echo Vid=&echo FolderType=Generic)>desktop.ini && attrib +h +s desktop.ini && attrib +h ${ICON_FILENAME} && attrib +r . && ie4uinit.exe -show`;
     try {
       await navigator.clipboard.writeText(cmd);
       onNotify('Copied finalize command', 'Run it inside your folder in Command Prompt.', 'success');
@@ -476,7 +476,7 @@ export function WindowsChangerView({
             )}
 
             <p className="text-[12px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Your browser asks explicit permission before writing <span className="font-mono text-[11px]">{ICON_FILENAME}</span> and <span className="font-mono text-[11px]">{DESKTOP_INI_FILENAME}</span> into the folder you choose. Nothing is ever changed without your click.
+              Your browser asks explicit permission before saving <span className="font-mono text-[11px]">{ICON_FILENAME}</span> and <span className="font-mono text-[11px]">{APPLY_BAT_FILENAME}</span> into your folder. Double-clicking <span className="font-mono text-[11px]">{APPLY_BAT_FILENAME}</span> automatically creates <span className="font-mono text-[11px]">desktop.ini</span> and activates the icon in Windows Explorer.
             </p>
           </section>
 

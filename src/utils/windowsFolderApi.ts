@@ -54,7 +54,7 @@ export interface RecentFolderChange {
   timestamp: string;
 }
 
-export const ICON_FILENAME = '.folderico.ico';
+export const ICON_FILENAME = 'foldericon.ico';
 export const DESKTOP_INI_FILENAME = 'desktop.ini';
 export const APPLY_BAT_FILENAME = 'Apply-Icon.bat';
 export const RESTORE_BAT_FILENAME = 'Restore-Default.bat';
@@ -145,16 +145,19 @@ export function buildApplyBatContent(iconFile = ICON_FILENAME): string {
     '  pause',
     '  exit /b 1',
     ')',
-    'if not exist "desktop.ini" (',
-    '  echo ERROR: Missing desktop.ini in this folder.',
-    '  pause',
-    '  exit /b 1',
-    ')',
-    'attrib -h -s "desktop.ini" >nul 2>&1',
+    'attrib -h -s desktop.ini >nul 2>&1',
     `attrib -h "${iconFile}" >nul 2>&1`,
-    'attrib +h +s "desktop.ini"',
+    '(',
+    '  echo [.ShellClassInfo]',
+    `  echo IconResource=${iconFile},0`,
+    '  echo [ViewState]',
+    '  echo Mode=',
+    '  echo Vid=',
+    '  echo FolderType=Generic',
+    ') > desktop.ini',
+    'attrib +h +s desktop.ini',
     `attrib +h "${iconFile}"`,
-    'attrib +r "%~dp0."',
+    'attrib +r .',
     'ie4uinit.exe -show >nul 2>&1',
     'echo.',
     'echo Folder icon activated successfully.',
@@ -169,12 +172,14 @@ export function buildRestoreBatContent(iconFile = ICON_FILENAME): string {
     '@echo off',
     'title FolderIco Colours - Restore Original Icon',
     'cd /d "%~dp0"',
-    'attrib -h -s "desktop.ini" >nul 2>&1',
+    'attrib -h -s desktop.ini >nul 2>&1',
     `attrib -h "${iconFile}" >nul 2>&1`,
-    'del /f /q "desktop.ini" >nul 2>&1',
+    'attrib -h ".folderico.ico" >nul 2>&1',
+    'del /f /q desktop.ini >nul 2>&1',
     `del /f /q "${iconFile}" >nul 2>&1`,
+    'del /f /q ".folderico.ico" >nul 2>&1',
     `del /f /q "${APPLY_BAT_FILENAME}" >nul 2>&1`,
-    'attrib -r "%~dp0."',
+    'attrib -r .',
     'ie4uinit.exe -show >nul 2>&1',
     'echo.',
     'echo Original Windows folder icon restored.',
@@ -209,9 +214,8 @@ export async function writeIconFilesToFolder(
     await writeFileToHandle(handle, ICON_FILENAME, icoBlob);
     writtenFiles.push(ICON_FILENAME);
 
-    await writeFileToHandle(handle, DESKTOP_INI_FILENAME, buildDesktopIniContent(ICON_FILENAME));
-    writtenFiles.push(DESKTOP_INI_FILENAME);
-
+    // Note: Do NOT write desktop.ini directly — browsers throw "Name is not allowed".
+    // Apply-Icon.bat creates desktop.ini and sets +h +s / +h / +r when double-clicked on Windows.
     await writeFileToHandle(handle, APPLY_BAT_FILENAME, buildApplyBatContent(ICON_FILENAME));
     writtenFiles.push(APPLY_BAT_FILENAME);
 
@@ -236,7 +240,8 @@ export async function resetIconFilesInFolder(
     return { ok: false, message: 'Write permission was not granted for this folder.' };
   }
 
-  const targets = [DESKTOP_INI_FILENAME, ICON_FILENAME, APPLY_BAT_FILENAME];
+  // Only remove browser-allowed entries (desktop.ini is removed by Restore-Default.bat)
+  const targets = [ICON_FILENAME, APPLY_BAT_FILENAME];
   const removed: string[] = [];
   const skipped: string[] = [];
 
@@ -467,12 +472,7 @@ export async function listSubdirectories(
           // Not customized with FolderIco
         }
 
-        try {
-          await subHandle.getFileHandle(DESKTOP_INI_FILENAME, { create: false });
-          hasDesktopIni = true;
-        } catch {
-          // No desktop.ini
-        }
+        hasDesktopIni = false;
 
         folders.push({
           name,
@@ -505,18 +505,34 @@ export function buildBatchApplyBatContent(relativeFolderPaths: string[]): string
   for (const rel of relativeFolderPaths) {
     const winRel = rel.replace(/\//g, '\\').replace(/"/g, '');
     if (!winRel || winRel === '.') {
-      lines.push('if exist "desktop.ini" (');
-      lines.push(`  attrib -h -s "desktop.ini" >nul 2>&1`);
+      lines.push(`if exist "${ICON_FILENAME}" (`);
+      lines.push('  attrib -h -s desktop.ini >nul 2>&1');
       lines.push(`  attrib -h "${ICON_FILENAME}" >nul 2>&1`);
-      lines.push(`  attrib +h +s "desktop.ini"`);
+      lines.push('  (');
+      lines.push('    echo [.ShellClassInfo]');
+      lines.push(`    echo IconResource=${ICON_FILENAME},0`);
+      lines.push('    echo [ViewState]');
+      lines.push('    echo Mode=');
+      lines.push('    echo Vid=');
+      lines.push('    echo FolderType=Generic');
+      lines.push('  ) > desktop.ini');
+      lines.push('  attrib +h +s desktop.ini');
       lines.push(`  attrib +h "${ICON_FILENAME}"`);
-      lines.push('  attrib +r "."');
+      lines.push('  attrib +r .');
       lines.push('  echo   [OK] Root folder');
       lines.push(')');
     } else {
-      lines.push(`if exist "${winRel}\\desktop.ini" (`);
+      lines.push(`if exist "${winRel}\\${ICON_FILENAME}" (`);
       lines.push(`  attrib -h -s "${winRel}\\desktop.ini" >nul 2>&1`);
       lines.push(`  attrib -h "${winRel}\\${ICON_FILENAME}" >nul 2>&1`);
+      lines.push('  (');
+      lines.push('    echo [.ShellClassInfo]');
+      lines.push(`    echo IconResource=${ICON_FILENAME},0`);
+      lines.push('    echo [ViewState]');
+      lines.push('    echo Mode=');
+      lines.push('    echo Vid=');
+      lines.push('    echo FolderType=Generic');
+      lines.push(`  ) > "${winRel}\\desktop.ini"`);
       lines.push(`  attrib +h +s "${winRel}\\desktop.ini"`);
       lines.push(`  attrib +h "${winRel}\\${ICON_FILENAME}"`);
       lines.push(`  attrib +r "${winRel}"`);

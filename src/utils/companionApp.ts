@@ -141,7 +141,7 @@ function Apply-FolderIconNative {
         throw "Selected folder does not exist."
     }
 
-    $icoPath = Join-Path $folderPath ".folderico.ico"
+    $icoPath = Join-Path $folderPath "foldericon.ico"
     $iniPath = Join-Path $folderPath "desktop.ini"
 
     # Remove previous flags so files can be overwritten safely
@@ -175,7 +175,7 @@ function Apply-FolderIconNative {
         }
     }
 
-    $iniContent = "[.ShellClassInfo]\`r\`nIconResource=.folderico.ico,0\`r\`n[ViewState]\`r\`nMode=\`r\`nVid=\`r\`nFolderType=Generic\`r\`n"
+    $iniContent = "[.ShellClassInfo]\`r\`nIconResource=foldericon.ico,0\`r\`n[ViewState]\`r\`nMode=\`r\`nVid=\`r\`nFolderType=Generic\`r\`n"
     [System.IO.File]::WriteAllText($iniPath, $iniContent, [System.Text.Encoding]::Default)
 
     # Set NTFS attributes required by Windows File Explorer
@@ -198,7 +198,8 @@ function Reset-FolderIconNative {
     if (-not (Test-Path -LiteralPath $folderPath -PathType Container)) {
         throw "Selected folder does not exist."
     }
-    $icoPath = Join-Path $folderPath ".folderico.ico"
+    $icoPath = Join-Path $folderPath "foldericon.ico"
+    $legacyIcoPath = Join-Path $folderPath ".folderico.ico"
     $iniPath = Join-Path $folderPath "desktop.ini"
     $applyBat = Join-Path $folderPath "Apply-Icon.bat"
 
@@ -209,6 +210,10 @@ function Reset-FolderIconNative {
     if (Test-Path -LiteralPath $icoPath) {
         & attrib -h "$icoPath" | Out-Null
         Remove-Item -LiteralPath $icoPath -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $legacyIcoPath) {
+        & attrib -h "$legacyIcoPath" | Out-Null
+        Remove-Item -LiteralPath $legacyIcoPath -Force -ErrorAction SilentlyContinue
     }
     if (Test-Path -LiteralPath $applyBat) {
         Remove-Item -LiteralPath $applyBat -Force -ErrorAction SilentlyContinue

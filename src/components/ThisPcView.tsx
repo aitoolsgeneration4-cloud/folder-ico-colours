@@ -1159,7 +1159,7 @@ export function ThisPcView({
                             {(savedCol || entry.hasCustomIconFile) && (
                               <span
                                 className="mt-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                title={`Contains ${ICON_FILENAME} / desktop.ini`}
+                                title={`Contains ${ICON_FILENAME}`}
                               >
                                 {savedCol ? savedCol.name : 'Custom ICO'}
                               </span>
